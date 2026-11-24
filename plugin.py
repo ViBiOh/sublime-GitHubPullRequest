@@ -898,7 +898,7 @@ def _show_import_problems(window, problems):
     panel = window.create_output_panel(AGENT_IMPORT_PANEL)
     panel.run_command(
         "append",
-        {"characters": "Agent findings not queued:\n\n" + "\n".join(problems) + "\n"},
+        {"characters": "Agent findings skipped:\n\n" + "\n".join(problems) + "\n"},
     )
     window.run_command("show_panel", {"panel": f"output.{AGENT_IMPORT_PANEL}"})
 
@@ -961,8 +961,10 @@ def _import_agent_findings(window):
             )
 
         if payload is None:
+            first_line = finding["body"].splitlines()[0]
             problems.append(
                 f"{finding['path']}:{finding['line']}: not in the pull request diff"
+                f"\n    {first_line}"
             )
             continue
 

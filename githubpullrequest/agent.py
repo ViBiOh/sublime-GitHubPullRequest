@@ -26,7 +26,11 @@ def prompt_path(root: str, tmpdir: str) -> str:
 
 
 def _positive_int(value) -> Optional[int]:
-    # bool is an int subclass, and `true` is not a line number.
+    # bool is an int subclass, and `true` is not a line number. Agents often quote
+    # numbers, so a digit string is accepted.
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
+
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         return None
 
@@ -52,8 +56,11 @@ def _parse_item(item) -> Tuple[Optional[Dict], Optional[str]]:
     start_line = item.get("start_line")
     if start_line is not None:
         start_line = _positive_int(start_line)
-        if start_line is None or start_line > line:
+        if start_line is None:
             return None, "invalid start_line"
+
+        # A reversed range is an obvious slip, not a reason to lose the finding.
+        start_line, line = min(start_line, line), max(start_line, line)
 
     label = item.get("label")
     if not isinstance(label, str):

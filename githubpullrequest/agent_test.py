@@ -52,10 +52,19 @@ class ParseFindingsTest(unittest.TestCase):
             ),
             "missing path": (_item(path=""), None, "missing path"),
             "blank body": (_item(body="  "), None, "missing body"),
-            "string line": (_item(line="5"), None, "missing or invalid line"),
+            "quoted line": (
+                _item(line="5", start_line="2"),
+                {"path": "a.py", "line": 5, "start_line": 2},
+                None,
+            ),
+            "reversed range is swapped": (
+                _item(start_line=9),
+                {"path": "a.py", "line": 9, "start_line": 5},
+                None,
+            ),
+            "word line": (_item(line="five"), None, "missing or invalid line"),
             "bool line": (_item(line=True), None, "missing or invalid line"),
             "zero line": (_item(line=0), None, "missing or invalid line"),
-            "start after line": (_item(start_line=9), None, "invalid start_line"),
             "bad start": (_item(start_line="x"), None, "invalid start_line"),
         }
         for name, (item, expected, reason) in cases.items():
