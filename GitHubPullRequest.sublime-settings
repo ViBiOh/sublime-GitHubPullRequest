@@ -73,6 +73,7 @@
   ],
 
   // Prompt appended to agent_command. "{base}" is replaced with the base branch
-  // (the loaded PR's base, else the repo default).
-  "agent_review_prompt": "Do a thorough code review of the changes on the current branch compared to origin/{base}. Start by running `git diff origin/{base}...HEAD` to see the full diff. Review correctness first, then design, maintainability, performance and security. Present each finding in Conventional Comments style (e.g. 'suggestion:', 'issue:', 'nitpick:')."
+  // (the loaded PR's base, else the repo default). "{output}" is the file the agent
+  // writes its accepted findings to, which "Import agent findings" reads.
+  "agent_review_prompt": "Do a thorough code review of the changes on the current branch compared to origin/{base}. Start by running `git diff origin/{base}...HEAD` to see the full diff. Review correctness first, then design, maintainability, performance and security. Present each finding in Conventional Comments style (e.g. 'suggestion:', 'issue:', 'nitpick:'). Then use the AskUserQuestion tool to have me confirm which findings to keep (at most 4 questions per call, one multiSelect question per group of findings), and reword any I ask you to. Only after I confirm, write the accepted findings as a JSON array to {output}. Each item is an object with the keys \"path\" (repo relative path), \"line\" (last line number), \"start_line\" (first line number, optional, for several lines), \"label\" (Conventional Comments label such as suggestion) and \"body\" (comment text in markdown). Line numbers refer to the file as checked out. Do not post anything to GitHub."
 }

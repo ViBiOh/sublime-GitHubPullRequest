@@ -15,6 +15,10 @@
             "command": "github_pull_request_review_with_agent"
           },
           {
+            "caption": "Import Agent Findings",
+            "command": "github_pull_request_import_agent_findings"
+          },
+          {
             "caption": "Open Pull Request in Browser",
             "command": "github_pull_request_open_in_browser"
           },

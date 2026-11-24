@@ -75,14 +75,15 @@ class PackagedSettingsTest(unittest.TestCase):
         self.assertTrue(any("{command}" in part for part in terminal))
         self.assertTrue(any("{cwd}" in part for part in terminal))
 
-    def test_agent_prompt_only_interpolates_base(self):
-        # The prompt goes through str.format, so every brace in it must be the {base}
-        # placeholder or the launch fails at format time.
+    def test_agent_prompt_only_interpolates_known_placeholders(self):
+        # The prompt goes through str.format, so every brace in it must be the {base} or
+        # {output} placeholder or the launch fails at format time.
         prompt = self.settings["agent_review_prompt"]
 
         self.assertIn("{base}", prompt)
-        self.assertEqual(set(re.findall(r"\{(\w*)\}", prompt)), {"base"})
-        self.assertTrue(prompt.format(base="main"))
+        self.assertIn("{output}", prompt)
+        self.assertEqual(set(re.findall(r"\{(\w*)\}", prompt)), {"base", "output"})
+        self.assertTrue(prompt.format(base="main", output="/tmp/out.json"))
 
 
 if __name__ == "__main__":

@@ -11,14 +11,17 @@ lifting (gh / git subprocess calls) lives in the pure-Python core; this module o
 * queues comments into a local draft and submits them as one review.
 """
 
+import contextlib
 import os
 import shlex
 import subprocess
+import tempfile
 import webbrowser
 
 import sublime
 import sublime_plugin
 
+from .githubpullrequest import agent as agent_findings
 from .githubpullrequest import render
 from .githubpullrequest.anchors import (
     bump_threads_stamp,
@@ -173,18 +176,33 @@ def _launch_agent_review(root, target):
         # rather than iterating it into one argument per character.
         agent = shlex.split(agent)
 
+    output = agent_findings.output_path(root, tempfile.gettempdir())
+    # A leftover file from an earlier run would be imported as if this agent wrote it.
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(output)
+
     try:
-        prompt = template.format(base=base)
+        prompt = template.format(base=base, output=output)
     except (IndexError, KeyError) as err:
         # A custom prompt is free text, so a stray brace reaches str.format as a
         # placeholder. Say which one rather than dying silently in the worker.
         _main(lambda name=str(err): _error(f"agent_review_prompt: unknown {name}"))
         return
 
+    prompt_file = agent_findings.prompt_path(root, tempfile.gettempdir())
+    try:
+        with open(prompt_file, "w", encoding="utf-8") as handle:
+            handle.write(prompt)
+    except OSError as err:
+        _main(lambda message=str(err): _error(message))
+        return
+
     # Build "<agent...> <prompt>" as one shell-quoted command string so the target runs
     # it via the shell with the prompt as a single last argument (multiline / special
-    # characters are safe). The agent + args are user-configurable.
-    inner = " ".join(shlex.quote(part) for part in [*agent, prompt])
+    # characters are safe). The prompt is read from a file because a terminal caps the
+    # typed line at 1024 bytes. The agent + args are user-configurable.
+    quoted = " ".join(shlex.quote(part) for part in agent)
+    inner = f'{quoted} "$(cat {shlex.quote(prompt_file)})"'
     if target == "tmux":
         args = _tmux_args(root, inner)
         missing = "no tmux session found, start/attach tmux first"
@@ -871,6 +889,110 @@ class GithubPullRequestReviewWithAgentCommand(sublime_plugin.WindowCommand):
             _async(lambda: _launch_agent_review(root, targets[index][0]))
 
         self.window.show_quick_panel([label for _, label in targets], on_done)
+
+
+AGENT_IMPORT_PANEL = "githubpullrequest_agent_import"
+
+
+def _show_import_problems(window, problems):
+    panel = window.create_output_panel(AGENT_IMPORT_PANEL)
+    panel.run_command(
+        "append",
+        {"characters": "Agent findings not queued:\n\n" + "\n".join(problems) + "\n"},
+    )
+    window.run_command("show_panel", {"panel": f"output.{AGENT_IMPORT_PANEL}"})
+
+
+def _queue_agent_findings(window, ready, problems, path):
+    """Queue every anchored finding as a draft, then delete the agent's file. Worker
+    thread."""
+    queued = 0
+    for finding_path, payload, body in ready:
+        try:
+            SESSION.review.queue_comment(finding_path, payload, body)
+        except CommentRejected as err:
+            problems.append(f"{finding_path}:{payload['line']}: {err}")
+            continue
+        except GHError:
+            # Kept locally by queue_comment and sent on submit, so it still counts.
+            pass
+
+        queued += 1
+
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(path)
+
+    if problems:
+        _main(lambda: _show_import_problems(window, problems))
+
+    _redraw_all(window, f"{queued} agent comment(s) queued (submit the review to post)")
+
+
+def _import_agent_findings(window):
+    """Read the agent's findings file and offer to queue them. Worker thread."""
+    if not SESSION.active or not SESSION.review:
+        return
+
+    path = agent_findings.output_path(SESSION.root, tempfile.gettempdir())
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        _main(lambda: _error("the agent has not written its findings yet"))
+        return
+    except OSError as err:
+        _main(lambda message=str(err): _error(message))
+        return
+
+    try:
+        findings, problems = agent_findings.parse_findings(text)
+    except ValueError as err:
+        _main(lambda message=str(err): _error(f"agent findings file: {message}"))
+        return
+
+    labels = _settings().get("comment_labels") or []
+    ready = []
+    for finding in findings:
+        line_map = SESSION.line_maps.get(finding["path"])
+        payload = None
+        if line_map is not None:
+            payload = line_map.comment_range(
+                finding["start_line"] - 1, finding["line"] - 1
+            )
+
+        if payload is None:
+            problems.append(
+                f"{finding['path']}:{finding['line']}: not in the pull request diff"
+            )
+            continue
+
+        ready.append(
+            (finding["path"], payload, agent_findings.comment_body(finding, labels))
+        )
+
+    if not ready:
+        _main(lambda: _show_import_problems(window, problems or ["no findings"]))
+        return
+
+    def confirm():
+        note = f"\n\n{len(problems)} finding(s) will be skipped." if problems else ""
+        accepted = sublime.ok_cancel_dialog(
+            f"Queue {len(ready)} agent comment(s) as drafts?{note}", "Queue"
+        )
+        if accepted:
+            _async(lambda: _queue_agent_findings(window, ready, problems, path))
+
+    _main(confirm)
+
+
+class GithubPullRequestImportAgentFindingsCommand(sublime_plugin.WindowCommand):
+    """Queue the findings the review agent wrote to its output file as draft comments."""
+
+    def is_enabled(self):
+        return SESSION.active
+
+    def run(self):
+        _async(lambda: _import_agent_findings(self.window))
 
 
 def _open_pr_url(root):

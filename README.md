@@ -69,7 +69,7 @@ Double-click, Enter, or F4 jumps to the file at the right line. If the [`codeown
 
 ### 🤖 Review with an agent
 
-_Review with agent_ asks for a tmux split or a terminal (a Ghostty split by default, see `terminal_command`) and launches your coding agent (`claude` by default, configurable) with a review prompt for this branch against its base. Read its findings, then write the ones you agree with as real review comments.
+_Review with agent_ asks for a tmux split or a terminal (a Ghostty split by default, see `terminal_command`) and launches your coding agent (`claude` by default, configurable) with a review prompt for this branch against its base. The prompt asks the agent to confirm each finding with you, then write the accepted ones to a temp file. Run _Import agent findings_ once it is done: after one confirmation they are queued as draft comments (the file is deleted afterwards), which you can edit, discard or submit like any other.
 
 ### 🔒 It never touches git
 
@@ -109,6 +109,7 @@ Every command is under **Tools → GitHubPullRequest**, and in the command palet
 | **List all comments** | Quick-panel of every thread across the PR; jumps to file and line. |
 | **Comment on line or selection** | Queue a review comment on the cursor line or the selected range. |
 | **Next comment** / **Previous comment** | Walk the commented lines in the current file. |
+| **Import agent findings** | Queue the findings the review agent wrote as draft comments. Needs a loaded review. |
 | **Review with agent** | Run your configured agent on this branch versus its base, in a tmux split or a terminal. |
 | **Submit review** | Pick a verdict and post every queued comment as one review. |
 | **Discard queued comments** | Drop the whole draft queue, on GitHub too. |
@@ -131,7 +132,7 @@ Override any of these in `Packages/User/GitHubPullRequest.sublime-settings` (**P
 | `comment_labels` | standard set | The labels the picker offers (`{emoji, label, description}`). `emoji` is optional and, when set, prefixes the posted comment. |
 | `agent_command` | `["claude"]` | Agent to launch for **Review with agent**, e.g. `["claude", "--model", "opus"]` or `["aider", "--yes"]`. |
 | `terminal_command` | Ghostty split via AppleScript (1.3+) | argv that opens a terminal; `{cwd}` is the repo root, `{command}` the shell-quoted agent command. |
-| `agent_review_prompt` | a review prompt | Appended to `agent_command`; `{base}` is replaced with the base branch. |
+| `agent_review_prompt` | a review prompt | Appended to `agent_command`; `{base}` is replaced with the base branch and `{output}` with the findings file the agent writes. |
 
 ## 🧱 Known limitations
 
