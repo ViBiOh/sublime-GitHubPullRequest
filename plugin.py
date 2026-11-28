@@ -879,7 +879,7 @@ class GithubPullRequestReviewWithAgentCommand(sublime_plugin.WindowCommand):
             _error("not inside a git repository")
             return
 
-        targets = [("tmux", "tmux split"), ("terminal", "Terminal (terminal_command)")]
+        targets = [("terminal", "Terminal"), ("tmux", "tmux split")]
 
         def on_done(index):
             if index < 0:
